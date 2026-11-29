@@ -80,16 +80,19 @@ def backoff_delay(failures):
     return min(2 ** max(failures - 1, 0), BACKOFF_CAP_SECONDS)
 
 
-def priority_kwargs(os_name, cpu_affinity=None, nice=os.nice,
+def priority_kwargs(os_name, cpu_affinity=None, nice=None,
                     set_affinity=getattr(os, "sched_setaffinity", None)):
-    """Popen kwargs that make ffmpeg yield to the game.
-
-    cpu_affinity is a set of CPU ids to confine ffmpeg to. It is applied only
-    where os.sched_setaffinity exists (Linux); elsewhere it is a no-op.
-    """
+    """Popen kwargs that make ffmpeg yield to the game."""
     if os_name == "windows":
         return {"creationflags": WINDOWS_BELOW_NORMAL}
 
+    def lower_priority():
+        nice_func = nice or getattr(os, "nice", None)
+        if nice_func is not None:
+            nice_func(10)
+        if cpu_affinity and set_affinity is not None:
+            set_affinity(0, set(cpu_affinity))
+    return {"preexec_fn": lower_priority}
     def lower_priority():
         nice(10)
         if cpu_affinity and set_affinity is not None:
